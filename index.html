@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulasi Gelombang Panas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/* Arah: "ruang kendali iklim" yang cerah. Header biru malam dengan garis warna (warming stripes) dari hasil simulasi,
+   tiap bagian punya warna sendiri: Input nila, Simulasi oranye, Hasil magenta, Parameter teal, Formula ungu.
+   Tema tunggal (terang) agar warnanya konsisten di proyektor. */
+:root {
+  color-scheme: light;
+  --bg: #f4f7ff;
+  --surface: #ffffff;
+  --ink: #111a33;
+  --ink-2: #44506b;
+  --muted: #6b7690;
+  --line: #e3e8f4;
+  --axis: #c6cfe2;
+  --chip: #f1f4fb;
+  --focus: #4f46e5;
+  --navy: #0f1f45;
+  --r-in: #4f46e5;
+  --r-sim: #ea580c;
+  --r-res: #db2777;
+  --r-par: #0d9488;
+  --r-for: #7c3aed;
+  --now: #a3a9b2;
+  --s126: #2a78d6; --s245: #c98500; --s585: #d03b3b;
+  --c-empty: #eef1f8; --c-norm: #c9d1e2; --c-hot: #f59e0b; --c-hw: #dc2626;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-math: "Cambria Math", "STIX Two Math", "Times New Roman", serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  background: linear-gradient(180deg, #eaf1ff 0%, #f5f3ff 45%, #fff4ec 100%); min-height: 100%; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 22px 20px 48px; display: grid; gap: 18px; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h1 { font-size: clamp(26px, 3.6vw, 40px); line-height: 1.1; font-weight: 800; }
+h2 { font-size: 19px; font-weight: 700; }
+h3 { font-size: 15px; font-weight: 700; }
+p { margin: 0; }
+a { color: inherit; }
+.note { font-size: 12.5px; color: var(--muted); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* Header */
+.hero { background: radial-gradient(120% 140% at 100% 0%, #6d28d9 0%, rgba(109,40,217,0) 55%), linear-gradient(135deg, #0f1f45 0%, #1e3a8a 60%, #312e81 100%);
+  color: #fff; border-radius: 18px; padding: 26px 26px 20px; display: grid; gap: 10px; box-shadow: 0 14px 34px rgba(15,31,69,0.25); }
+.hero .kicker { font-family: var(--font-display); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #fdba74; }
+.hero .lede { color: #dbe4ff; max-width: 70ch; }
+.hero .cite { font-size: 12.5px; color: #a9b8e8; }
+.hero .cite a { color: #c7d2fe; }
+.stripes { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 34px; border-radius: 8px; overflow: hidden; margin-top: 6px; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.15); }
+.stripes i { display: block; transition: opacity 0.3s; }
+.stripes i.mid { box-shadow: inset 2px 0 0 #ffffff; }
+.stripes-cap { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #c7d2fe; }
+
+/* Kartu & label peran */
+.card { background: var(--surface); border-radius: 16px; padding: 18px; display: grid; gap: 12px; min-width: 0;
+  box-shadow: 0 1px 2px rgba(17,26,51,0.06), 0 8px 24px rgba(17,26,51,0.06); border-top: 5px solid var(--role, var(--r-in)); }
+.card-title { display: grid; gap: 6px; }
+.role { display: inline-flex; align-items: center; gap: 6px; justify-self: start; background: var(--role); color: #fff; font-family: var(--font-display);
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; border-radius: 999px; padding: 3px 10px 3px 8px; }
+.role svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.role .fx { font-family: var(--font-math); font-style: italic; text-transform: none; letter-spacing: 0; font-size: 13px; }
+.k-in { --role: var(--r-in); } .k-sim { --role: var(--r-sim); } .k-res { --role: var(--r-res); } .k-par { --role: var(--r-par); } .k-for { --role: var(--r-for); }
+
+/* Input & kontrol */
+.controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; }
+.field { display: grid; gap: 6px; }
+.field > label, .field > .lbl { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+select { font: inherit; font-size: 14.5px; color: var(--ink); background: #fff; border: 2px solid #d6dcf5; border-radius: 10px; padding: 6px 10px; min-height: 40px; }
+select:hover { border-color: var(--r-in); }
+.seg { display: inline-flex; border: 2px solid #d6dcf5; border-radius: 12px; padding: 2px; gap: 2px; background: #f6f7ff; flex-wrap: wrap; }
+.seg button { font: inherit; font-size: 13.5px; font-weight: 600; border: 0; background: transparent; color: var(--ink-2); padding: 6px 12px; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; min-height: 32px; }
+.seg button:hover { background: #e9ecff; }
+.seg button[aria-pressed="true"] { background: var(--sel, var(--r-in)); color: var(--sel-ink, #fff); box-shadow: 0 3px 10px rgba(17,26,51,0.18); }
+.seg .key { width: 10px; height: 10px; border-radius: 50%; display: inline-block; box-shadow: 0 0 0 2px #fff; }
+.seg button[aria-pressed="true"] .key { background: currentColor !important; box-shadow: none; }
+.scen-say { font-size: 13px; color: var(--ink-2); background: #f6f7ff; border-radius: 10px; padding: 7px 11px; }
+.btn { font: inherit; font-size: 14px; font-weight: 600; border: 2px solid #d6dcf5; background: #fff; color: var(--r-in); padding: 6px 13px; border-radius: 11px; cursor: pointer; min-height: 40px; display: inline-flex; align-items: center; gap: 8px; }
+.btn:hover { border-color: var(--r-in); background: #f3f4ff; }
+.btn.play { background: linear-gradient(135deg, #f97316, #e11d48); color: #fff; border: 0; font-weight: 700; min-width: 120px; justify-content: center; box-shadow: 0 6px 16px rgba(225,29,72,0.35); }
+.btn.play:hover { filter: brightness(1.06); }
+.btn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.playbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 14px; background: linear-gradient(90deg, #f3f4ff, #fff7f0); border-radius: 12px; }
+.progress { flex: 1 1 220px; display: grid; gap: 5px; min-width: 200px; }
+.progress .bar { height: 10px; background: #e4e8f7; border-radius: 6px; overflow: hidden; }
+.progress .bar i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #3b82f6, #f59e0b 55%, #ef4444); background-size: 100% 100%; }
+.progress .txt { font-size: 12.5px; color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Panggung simulasi */
+.stage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.panel { display: grid; gap: 10px; min-width: 0; background: #fbfcff; border-radius: 14px; padding: 12px; border: 1px solid var(--line); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.pill { font-family: var(--font-display); font-weight: 700; font-size: 14px; border-radius: 999px; padding: 4px 12px; color: #fff; background: #64748b; }
+.panel-head .ps { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.scene { position: relative; border-radius: 12px; overflow: hidden; background: #8ec5f0; box-shadow: 0 8px 20px rgba(17,26,51,0.18); }
+.scene canvas { display: block; width: 100%; }
+.ov { position: absolute; left: 50px; top: 12px; background: rgba(255,255,255,0.88); color: #111a33; border-radius: 10px; padding: 7px 11px; display: grid; gap: 1px; min-width: 128px; box-shadow: 0 4px 12px rgba(0,0,0,0.12); }
+.ov .temp { font-family: var(--font-display); font-size: 27px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ov .date { font-size: 12px; color: #44506b; }
+.status { justify-self: start; margin-top: 4px; font-size: 12px; font-weight: 800; letter-spacing: 0.02em; border-radius: 6px; padding: 1px 8px; background: #dbeafe; color: #1e3a8a; }
+.status.hot { background: #fde68a; color: #7c2d12; }
+.status.hw { background: #dc2626; color: #ffffff; }
+.toast { position: absolute; right: 12px; bottom: 30px; background: linear-gradient(135deg, #f97316, #dc2626); color: #fff; font-weight: 800; font-size: 13px; border-radius: 8px; padding: 4px 10px; opacity: 0; transform: translateY(6px) scale(0.96); transition: opacity 0.25s, transform 0.25s; pointer-events: none; box-shadow: 0 6px 14px rgba(220,38,38,0.4); }
+.toast.show { opacity: 1; transform: none; }
+.cal-wrap { display: grid; gap: 5px; }
+.cal { display: grid; grid-template-rows: repeat(7, var(--cs, 9px)); grid-auto-flow: column; grid-auto-columns: var(--cs, 9px); gap: 2px; }
+.cal span { border-radius: 2px; background: var(--c-empty); }
+.cal span[data-c="0"] { background: var(--c-norm); }
+.cal span[data-c="1"] { background: var(--c-hot); }
+.cal span[data-c="2"] { background: var(--c-hw); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); }
+.cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.cal-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.counters div { border-radius: 10px; padding: 7px 10px; display: grid; }
+.counters b { font-family: var(--font-display); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.counters span { font-size: 12px; font-weight: 600; }
+.counters .c-hot { background: #fff4e0; } .counters .c-hot b, .counters .c-hot span { color: #9a3412; }
+.counters .c-hw { background: #ffe4e6; } .counters .c-hw b, .counters .c-hw span { color: #9f1239; }
+.counters .c-chi { background: #f3e8ff; } .counters .c-chi b, .counters .c-chi span { color: #5b21b6; }
+
+/* Monitor & balapan */
+.stage2 { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.box { border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; min-width: 0; background: #fbfcff; border: 1px solid var(--line); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.legend i.ln { width: 16px; height: 2px; border-radius: 1px; }
+.legend i.dash { width: 16px; height: 0; border-top: 2px dashed var(--ink-2); background: none !important; border-radius: 0; }
+#mon { position: relative; }
+#mon canvas { display: block; width: 100%; cursor: crosshair; }
+.race { display: grid; gap: 10px; }
+.lane { display: grid; grid-template-columns: 84px minmax(0, 1fr) 76px; gap: 8px; align-items: center; font-size: 13px; }
+.lane .nm { color: var(--ink-2); font-weight: 600; }
+.lane.sel .nm { color: var(--ink); font-weight: 800; }
+.lane .trk { height: 20px; background: #edf0fa; border-radius: 0 7px 7px 0; position: relative; }
+.lane .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 0 7px 7px 0; transition: width 0.18s linear;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--lc) 40%, #ffffff), var(--lc)); }
+.lane.sel .trk { box-shadow: 0 0 0 2px var(--lc); }
+.lane .vv { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Hitungan langsung: papan gelap */
+.calc { background: linear-gradient(135deg, #0f1f45, #1e1b4b); color: #e6ecff; border-radius: 14px; padding: 14px 16px; display: grid; gap: 7px; font-size: 13.5px; box-shadow: 0 10px 24px rgba(15,31,69,0.25); }
+.calc .ttl { font-weight: 700; color: #fdba74; }
+.calc .ln { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 2px 12px; align-items: baseline; }
+.calc .ln .who { color: #a5b4fc; font-size: 12.5px; font-weight: 700; }
+.calc .ln .eq { font-family: var(--font-math); font-size: 16px; color: #ffffff; font-variant-numeric: tabular-nums; }
+.calc .ln .res { grid-column: 2; font-size: 12.5px; color: #c7d2fe; }
+.calc .ln .res.hot { color: #fcd34d; }
+.calc .ln .res.hw { color: #fda4af; font-weight: 700; }
+
+/* Hasil */
+.results { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { padding: 8px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+th { font-size: 12px; color: var(--muted); font-weight: 700; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.big { font-family: var(--font-display); font-size: 18px; font-weight: 800; }
+.up { display: inline-block; background: linear-gradient(135deg, #f97316, #e11d48); color: #fff; font-weight: 800; border-radius: 999px; padding: 1px 9px; font-size: 12.5px; }
+.check { border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; font-size: 13px; background: #f6f7ff; border-left: 4px solid var(--r-res); }
+.check.ok { background: #ecfdf3; border-left-color: #16a34a; }
+.badge { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 9px; justify-self: start; }
+.badge.ok { background: #16a34a; color: #fff; }
+.badge.mid { background: #f59e0b; color: #3b2300; }
+.badge.na { background: var(--line); }
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.tt { position: absolute; pointer-events: none; background: #fff; border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,0.14); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; min-width: 150px; z-index: 5; display: none; }
+.tt .tt-title { font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
+.tt .row { display: grid; grid-template-columns: 14px auto 1fr; align-items: center; gap: 6px; }
+.tt .row .v { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tt .row .l { color: var(--muted); }
+.tt .lk { width: 10px; height: 10px; border-radius: 2px; }
+
+/* Parameter & formula */
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.ptable td { padding: 8px 6px; }
+.ptable .sym { font-family: var(--font-math); font-style: italic; font-size: 17px; white-space: nowrap; width: 40px; color: var(--r-par); font-weight: 700; }
+.ptable .val { font-weight: 800; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.ptable .val span { background: #e6fffa; color: #115e59; border-radius: 8px; padding: 2px 8px; }
+.ptable .from { color: var(--muted); font-size: 12px; display: block; }
+.eqs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: eq; }
+.eqs li { background: #f5f0ff; border-left: 4px solid var(--r-for); border-radius: 10px; padding: 9px 12px; display: grid; gap: 3px; counter-increment: eq; position: relative; }
+.eqs li::before { content: counter(eq); position: absolute; right: 10px; top: 8px; width: 22px; height: 22px; border-radius: 50%; background: var(--r-for); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.eqs .eq { font-family: var(--font-math); font-size: 17px; color: #3b0764; padding-right: 30px; }
+.eqs .say { font-size: 13px; color: var(--ink-2); }
+footer { font-size: 12.5px; color: var(--muted); }
+
+@media (max-width: 900px) {
+  .stage, .stage2, .results, .two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .wrap { padding: 14px 12px 40px; }
+  .hero { padding: 20px 16px 16px; border-radius: 14px; }
+  .card { padding: 14px; }
+  .panel { padding: 10px; }
+  .ov { left: 44px; min-width: 112px; padding: 5px 9px; }
+  .ov .temp { font-size: 22px; }
+  .counters b { font-size: 18px; }
+  .calc .ln { grid-template-columns: minmax(0, 1fr); }
+  .calc .ln .res { grid-column: 1; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="kicker">Pemodelan &amp; Simulasi · Topik Iklim</div>
+    <h1>Simulasi Gelombang Panas di Kota Asia Tenggara</h1>
+    <p class="lede">Tekan <b>Mulai</b> dan lihat komputer membuat cuaca hari demi hari selama 20 tahun, untuk kota yang sama di masa kini dan di masa depan. Setiap hari dihitung dengan rumus yang sama; bedanya hanya kenaikan suhu Δ<i>T</i> dari paper.</p>
+    <div class="stripes" id="stripes" role="img" aria-label="Garis warna suhu rata-rata tiap tahun simulasi"></div>
+    <div class="stripes-cap"><span id="stripes-l">20 tahun masa kini</span><span>Tiap garis = suhu rata-rata 1 tahun simulasi · biru lebih sejuk, merah lebih panas · muncul saat tahunnya selesai</span><span id="stripes-r">20 tahun masa depan</span></div>
+    <p class="cite">Berdasarkan Yu dkk. (2025), <i>Science of the Total Environment</i> 980, 179501. <a href="https://doi.org/10.1016/j.scitotenv.2025.179501">doi:10.1016/j.scitotenv.2025.179501</a></p>
+  </header>
+
+  <section class="card k-in" aria-labelledby="h-in">
+    <div class="card-title">
+      <span class="role"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Input</span>
+      <h2 id="h-in">Pilih kota dan skenario</h2>
+    </div>
+    <div class="controls">
+      <div class="field"><label for="in-city">Kota</label><select id="in-city"></select></div>
+      <div class="field"><span class="lbl" id="l-scen">Skenario emisi</span><div class="seg" id="in-scen" role="group" aria-labelledby="l-scen"></div></div>
+      <div class="field"><span class="lbl" id="l-per">Periode masa depan</span><div class="seg" id="in-per" role="group" aria-labelledby="l-per"></div></div>
+    </div>
+    <p class="scen-say"><span id="scen-say"></span> Input boleh diganti kapan saja; simulasi tidak mengulang dari awal, kota langsung menyesuaikan.</p>
+    <div class="playbar">
+      <button class="btn play" id="btn-play" type="button"></button>
+      <button class="btn" id="btn-step" type="button">Maju 1 hari</button>
+      <div class="field"><span class="lbl" id="l-spd">Kecepatan</span><div class="seg" id="in-speed" role="group" aria-labelledby="l-spd"></div></div>
+      <button class="btn" id="btn-skip" type="button">Langsung ke hasil akhir</button>
+      <button class="btn" id="btn-reset" type="button">Ulang dengan angka acak baru</button>
+      <div class="progress"><div class="bar"><i id="prog"></i></div><div class="txt" id="prog-txt"></div></div>
+    </div>
+  </section>
+
+  <section class="card k-sim" aria-labelledby="h-sim">
+    <div class="card-title">
+      <span class="role"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z" fill="currentColor"/></svg>Output · simulasi berjalan</span>
+      <h2 id="h-sim">Kota yang sama, cuaca acak yang sama, beda zaman</h2>
+      <p class="note">Saat hari sangat panas, warga memakai payung; saat heatwave, jalanan makin sepi karena orang berteduh.</p>
+    </div>
+    <div class="stage">
+      <div class="panel" id="pnl-now"></div>
+      <div class="panel" id="pnl-fut"></div>
+    </div>
+    <div class="stage2">
+      <div class="box">
+        <h3>Monitor suhu: 90 hari terakhir</h3>
+        <div class="legend" id="mon-legend"></div>
+        <div id="mon"><canvas id="mon-cv" role="img" aria-label="Grafik suhu maksimum harian 90 hari terakhir, masa kini dan masa depan"></canvas><div class="tt" id="mon-tt"></div></div>
+      </div>
+      <div class="box">
+        <h3>Balapan skenario: total hari heatwave</h3>
+        <p class="note" id="race-say"></p>
+        <div class="race" id="race"></div>
+      </div>
+    </div>
+    <div class="calc" id="calc" aria-live="off"></div>
+  </section>
+
+  <section class="card k-res" aria-labelledby="h-res">
+    <div class="card-title">
+      <span class="role"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V5M19 20v-7M3 20h18"/></svg>Output · hasil</span>
+      <h2 id="h-res">Rata-rata per tahun</h2>
+    </div>
+    <div class="results">
+      <div style="display:grid; gap:12px">
+        <p class="note" id="res-say"></p>
+        <table id="res-table"></table>
+        <div class="check" id="check"></div>
+      </div>
+      <div style="display:grid; gap:8px">
+        <h3>Hari heatwave per tahun simulasi</h3>
+        <div class="legend" id="yr-legend"></div>
+        <div class="chart" id="yr-chart"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="two">
+    <section class="card k-par" aria-labelledby="h-par">
+      <div class="card-title">
+        <span class="role"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Parameter</span>
+        <h2 id="h-par">Angka tetap di dalam rumus</h2>
+      </div>
+      <table class="ptable"><tbody id="ptable"></tbody></table>
+    </section>
+    <section class="card k-for" aria-labelledby="h-for">
+      <div class="card-title">
+        <span class="role"><span class="fx">f(x)</span>Formula</span>
+        <h2 id="h-for">Rumus yang dijalankan tiap hari</h2>
+      </div>
+      <ol class="eqs">
+        <li><div class="eq"><i>T</i> = <i>μ</i> + Δ<i>T</i> + <i>e</i></div>
+          <p class="say">Suhu maksimum hari ini = suhu rata-rata kota + kenaikan akibat pemanasan + cuaca acak. Masa kini memakai Δ<i>T</i> = 0.</p></li>
+        <li><div class="eq"><i>e</i><sub>hari ini</sub> = 0,7 × <i>e</i><sub>kemarin</sub> + angka acak</div>
+          <p class="say">Cuaca hari ini sebagian ikut cuaca kemarin, jadi hari panas cenderung beruntun. Angka acak dari distribusi normal: inilah bagian “simulasi”-nya.</p></li>
+        <li><div class="eq">Heatwave: <i>T</i> &gt; <i>T</i><sub>95</sub> selama ≥ 3 hari berturut-turut</div>
+          <p class="say"><i>T</i><sub>95</sub> = batas 5 % hari terpanas masa kini. Definisi sama dengan paper (Bagian 2.2.2).</p></li>
+        <li><div class="eq">CHI = Σ (<i>T</i> − <i>T</i><sub>95</sub>) untuk hari dengan <i>T</i> &gt; <i>T</i><sub>95</sub></div>
+          <p class="say">Jumlah derajat “kelebihan panas” dalam setahun (paper Bagian 2.2.3).</p></li>
+      </ol>
+    </section>
+  </div>
+
+  <footer>Catatan: model sederhana untuk tugas kuliah, bukan model iklim lengkap seperti di paper. Suhu rata-rata kota (<i>μ</i>) adalah perkiraan; variasi cuaca (<i>σ</i>) diatur supaya hasilnya mendekati angka paper.</footer>
+</div>
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+
+  // ---------- data dari paper ----------
+  // Tabel 2: perubahan rata-rata Tmax harian (rata-rata ensemble, °C) untuk [2040–2059, 2080–2099]
+  const DT = {
+    Indonesia: { ssp126: [1.0, 1.1], ssp245: [1.2, 2.0], ssp585: [1.6, 3.9] },
+    Malaysia:  { ssp126: [0.9, 1.1], ssp245: [1.2, 2.0], ssp585: [1.6, 4.0] },
+    Singapura: { ssp126: [0.9, 1.0], ssp245: [1.1, 1.9], ssp585: [1.5, 3.7] }
+  };
+  // Bagian 3.2: % hari ≥ T95 untuk negara Benua Maritim
+  function paperRange(s, per) {
+    if (per === 0) return [14, 35];
+    if (s === "ssp245") return [32, 48];
+    if (s === "ssp585") return [62, 81];
+    return null;
+  }
+  const CITIES = [
+    { id: "jakarta", name: "Jakarta", country: "Indonesia", mu: 31.9, sig: 1.8 },
+    { id: "surabaya", name: "Surabaya", country: "Indonesia", mu: 32.5, sig: 1.9 },
+    { id: "bandung", name: "Bandung", country: "Indonesia", mu: 28.8, sig: 1.8 },
+    { id: "singapura", name: "Singapura", country: "Singapura", mu: 31.1, sig: 1.5 },
+    { id: "kl", name: "Kuala Lumpur", country: "Malaysia", mu: 32.6, sig: 2.0 }
+  ];
+  const SCEN = ["ssp126", "ssp245", "ssp585"];
+  const SL = { ssp126: "SSP1-2.6", ssp245: "SSP2-4.5", ssp585: "SSP5-8.5" };
+  const SAY = {
+    ssp126: "Emisi rendah: dunia serius mengurangi emisi gas rumah kaca.",
+    ssp245: "Emisi menengah: kebijakan iklim kira-kira seperti sekarang.",
+    ssp585: "Emisi tinggi: pemakaian bahan bakar fosil terus naik."
+  };
+  const PER = ["2040–2059", "2080–2099"];
+  const SPEEDS = [{ v: 3, label: "Pelan" }, { v: 12, label: "Sedang" }, { v: 50, label: "Cepat" }, { v: 250, label: "Kilat" }];
+  const PHI = 0.7, YEARS = 20, MINRUN = 3, N = YEARS * 365, MON_DAYS = 90;
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const MONTH_START = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
+  const REDUCE = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const state = { city: "jakarta", scen: "ssp585", per: 1, seed: 2025, speed: 12, playing: false };
+  let Z = null, S = null, P = null;
+
+  // ---------- util ----------
+  function fmt(x, d) {
+    if (x === null || x === undefined || !Number.isFinite(x)) return "–";
+    return x.toLocaleString("id-ID", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+  }
+  function par(x, d) { return x < 0 ? "(−" + fmt(-x, d) + ")" : fmt(x, d); }
+  function scenVar(s) { return "var(--" + s.replace("ssp", "s") + ")"; }
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function colorOf(k) { return cssVar(k === "now" ? "--now" : "--" + k.replace("ssp", "s")); }
+  function city() { return CITIES.find((c) => c.id === state.city); }
+  function mk(tag, attrs, parent, text) {
+    const e = document.createElementNS(NS, tag);
+    if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function h(tag, cls, parent, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function dayLabel(d) { let m = 0; while (m < 11 && MONTH_START[m + 1] <= d) m++; return (d - MONTH_START[m] + 1) + " " + MONTHS[m]; }
+  function niceStep(span, count) {
+    const raw = span / Math.max(1, count), mag = Math.pow(10, Math.floor(Math.log10(raw))), e = raw / mag;
+    return (e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1) * mag;
+  }
+
+  // ---------- model ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normalGen(seed) {
+    const u = mulberry32(seed); let spare = null;
+    return function () {
+      if (spare !== null) { const s = spare; spare = null; return s; }
+      let u1 = u(); if (u1 < 1e-12) u1 = 1e-12; const u2 = u();
+      const r = Math.sqrt(-2 * Math.log(u1));
+      spare = r * Math.sin(2 * Math.PI * u2);
+      return r * Math.cos(2 * Math.PI * u2);
+    };
+  }
+  function percentile(arr, q) {
+    const a = Float64Array.from(arr).sort(), i = (q / 100) * (a.length - 1), lo = Math.floor(i), hi = Math.ceil(i);
+    return a[lo] + (a[hi] - a[lo]) * (i - lo);
+  }
+  // angka acak standar (sama untuk semua kota & skenario; berubah hanya saat seed diganti)
+  function makeZ() { const g = normalGen(state.seed); Z = new Float64Array(N); for (let t = 0; t < N; t++) Z[t] = g(); }
+  // bangun deret suhu 20 tahun untuk kota & periode yang dipilih
+  function build() {
+    const c = city(), s = c.sig * Math.sqrt(1 - PHI * PHI);
+    const e = new Float64Array(N), z = new Float64Array(N), now = new Float64Array(N), T = {}, dT = {};
+    for (const k of SCEN) { T[k] = new Float64Array(N); dT[k] = DT[c.country][k][state.per]; }
+    for (let t = 0; t < N; t++) {
+      z[t] = t === 0 ? c.sig * Z[t] : s * Z[t];         // angka acak hari ini
+      e[t] = t === 0 ? z[t] : PHI * e[t - 1] + z[t];    // Formula 2
+      now[t] = c.mu + e[t];                             // Formula 1, ΔT = 0
+      for (const k of SCEN) T[k][t] = c.mu + dT[k] + e[t];
+    }
+    T.now = now;
+    S = { c: c, dT: dT, e: e, z: z, T: T, t95: percentile(now, 95) };
+    // rata-rata suhu tiap tahun (untuk garis warna di header)
+    S.ann = {};
+    for (const k of ["now"].concat(SCEN)) { const a = []; for (let y = 0; y < YEARS; y++) { let sm = 0; for (let d = 0; d < 365; d++) sm += T[k][y * 365 + d]; a.push(sm / 365); } S.ann[k] = a; }
+    const base = S.ann.now.reduce((p, q) => p + q, 0) / YEARS;
+    S.annBase = base;
+    S.annLo = Math.min.apply(null, S.ann.now) - base;
+    S.annHi = Math.max.apply(null, SCEN.map((k) => Math.max.apply(null, S.ann[k]))) - base;
+    // jalankan penuh sekali untuk skala grafik (agar sumbu tidak melompat)
+    const tr = newTracks();
+    for (let i = 0; i < N; i++) stepAll(tr, i);
+    S.yearMax = Math.max.apply(null, ["now"].concat(SCEN).map((k) => Math.max.apply(null, tr[k].years.map((y) => y.hw))));
+    S.raceMax = Math.max.apply(null, ["now"].concat(SCEN).map((k) => tr[k].total));
+  }
+  function newTrack() { const c = new Int8Array(365); c.fill(-1); return { run: 0, yHot: 0, yHw: 0, yChi: 0, total: 0, years: [], cells: c, hwEvent: false }; }
+  function newTracks() { const o = { now: newTrack() }; for (const k of SCEN) o[k] = newTrack(); return o; }
+  function stepTrack(tr, T, i) {
+    const doy = i % 365, v = T[i], thr = S.t95;
+    tr.hwEvent = false;
+    if (v > thr) { tr.run++; tr.yHot++; tr.yChi += v - thr; tr.cells[doy] = 1; }   // Formula 4
+    else { tr.run = 0; tr.cells[doy] = 0; }
+    if (tr.run === MINRUN) {                                                     // Formula 3: heatwave terbentuk
+      tr.hwEvent = true;
+      for (let k = 1; k < MINRUN; k++) {
+        const j = i - k; tr.total++;
+        if (Math.floor(j / 365) === Math.floor(i / 365)) { tr.cells[j % 365] = 2; tr.yHw++; }
+        else tr.years[tr.years.length - 1].hw++;
+      }
+    }
+    if (tr.run >= MINRUN) { tr.cells[doy] = 2; tr.yHw++; tr.total++; }
+  }
+  function endYear(tr) { tr.years.push({ hot: tr.yHot, hw: tr.yHw, chi: tr.yChi }); tr.yHot = 0; tr.yHw = 0; tr.yChi = 0; }
+  function stepAll(tracks, i) {
+    for (const k in tracks) {
+      const tr = tracks[k];
+      if (i % 365 === 0 && i > 0) tr.cells.fill(-1);
+      stepTrack(tr, S.T[k], i);
+      if (i % 365 === 364) endYear(tr);
+    }
+  }
+  // hitung ulang semua jejak sampai hari yang sedang berjalan (dipakai saat input berganti)
+  function replayTo(day) {
+    P = { day: 0, tr: newTracks(), yearDone: true, dayChanged: true };
+    while (P.day < day) { stepAll(P.tr, P.day); P.day++; }
+    for (const k in P.tr) P.tr[k].hwEvent = false;
+  }
+  function stepDay() {
+    if (P.day >= N) return false;
+    stepAll(P.tr, P.day);
+    if (P.day % 365 === 364) P.yearDone = true;
+    P.day++; P.dayChanged = true;
+    return true;
+  }
+  const fut = () => P.tr[state.scen];
+
+  // ---------- panel kota ----------
+  const panels = {};
+  function buildPanel(key) {
+    const host = $(key === "now" ? "pnl-now" : "pnl-fut"); host.textContent = "";
+    const head = h("div", "panel-head", host);
+    const pill = h("span", "pill", head);
+    const ps = h("span", "ps", head);
+    const scene = h("div", "scene", host);
+    const cv = h("canvas", null, scene); cv.setAttribute("role", "img");
+    const ov = h("div", "ov", scene);
+    const temp = h("div", "temp", ov, "–"); const date = h("div", "date", ov, ""); const st = h("span", "status", ov, "");
+    const toast = h("div", "toast", scene, "Heatwave terbentuk!");
+    const cw = h("div", "cal-wrap", host);
+    const calHead = h("div", "note", cw, "");
+    const cal = h("div", "cal", cw); const cells = [];
+    for (let d = 0; d < 365; d++) { const sp = h("span", null, cal); sp.title = dayLabel(d + 1); cells.push(sp); }
+    const lg = h("div", "cal-legend", cw);
+    [["var(--c-norm)", "Normal"], ["var(--c-hot)", "Sangat panas"], ["var(--c-hw)", "Heatwave (≥ 3 hari)"], ["var(--c-empty)", "Belum disimulasikan"]].forEach(([c, t]) => {
+      const s = h("span", null, lg); const i = h("i", null, s); i.style.background = c; h("span", null, s, t);
+    });
+    const cnt = h("div", "counters", host);
+    const mkc = (lab, cls) => { const d = h("div", cls, cnt); const b = h("b", null, d, "0"); h("span", null, d, lab); return b; };
+    const cHot = mkc("hari sangat panas", "c-hot"), cHw = mkc("hari heatwave", "c-hw"), cChi = mkc("CHI (°C)", "c-chi");
+    panels[key] = { host, pill, ps, cv, temp, date, st, toast, cal, cells, shown: new Int8Array(365).fill(-9), calHead, cHot, cHw, cChi, toastT: 0 };
+  }
+  function sizeCal() {
+    for (const k of ["now", "fut"]) {
+      const p = panels[k], w = p.host.clientWidth || 500;
+      p.cal.style.setProperty("--cs", Math.max(4, Math.min(13, Math.floor((w - 52 * 2) / 53))) + "px");
+    }
+  }
+  function updateHeads() {
+    const n = panels.now, f = panels.fut;
+    n.pill.textContent = "Masa kini"; n.pill.style.background = "#64748b"; n.ps.textContent = "1995–2014 · ΔT = 0 °C";
+    f.pill.textContent = "Masa depan · " + SL[state.scen]; f.pill.style.background = scenVar(state.scen); f.pill.style.color = state.scen === "ssp245" ? "#2b1d00" : "#fff";
+    f.ps.textContent = PER[state.per] + " · ΔT = +" + fmt(S.dT[state.scen], 1) + " °C";
+    n.cv.setAttribute("aria-label", "Ilustrasi kota " + S.c.name + " masa kini sesuai suhu hari ini");
+    f.cv.setAttribute("aria-label", "Ilustrasi kota " + S.c.name + " masa depan sesuai suhu hari ini");
+    $("scen-say").textContent = SAY[state.scen];
+    $("stripes-l").textContent = "Masa kini (1995–2014)";
+    $("stripes-r").textContent = "Masa depan " + SL[state.scen] + " (" + PER[state.per] + ")";
+    $("race-say").textContent = "Jumlah hari heatwave sejak hari pertama, " + S.c.name + " " + PER[state.per] + ". Cuaca acaknya sama untuk semua jalur; bedanya hanya ΔT.";
+  }
+
+  // ---------- ilustrasi kota (canvas) ----------
+  const SKY_TOP = [[0, [90, 169, 230]], [0.45, [143, 195, 232]], [0.65, [241, 194, 125]], [0.85, [239, 138, 76]], [1, [217, 71, 58]]];
+  const SKY_BOT = [[0, [207, 232, 251]], [0.45, [233, 241, 245]], [0.65, [251, 227, 184]], [0.85, [249, 192, 143]], [1, [243, 154, 116]]];
+  function ramp(stops, t) {
+    for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) {
+      const [a, ca] = stops[i - 1], [b, cb] = stops[i], f = (t - a) / (b - a);
+      return "rgb(" + ca.map((v, k) => Math.round(v + (cb[k] - v) * f)).join(",") + ")";
+    }
+    return "rgb(" + stops[stops.length - 1][1].join(",") + ")";
+  }
+  const R11 = mulberry32(11);
+  const BUILD = (function () {
+    const out = []; let x = 0.14;
+    while (x < 1.02) { const w = 0.035 + R11() * 0.06; out.push({ x: x, w: w, h: 0.17 + R11() * 0.27, win: R11() > 0.35, shade: R11() }); x += w + 0.004 + R11() * 0.012; }
+    return out;
+  })();
+  const CLOUDS = [0, 1, 2, 3].map((k) => ({ x: R11(), y: 0.16 + R11() * 0.22, s: 0.7 + R11() * 0.6, v: 0.012 + R11() * 0.012 }));
+  const CAR_COL = ["#e8eef5", "#5b7fa6", "#c9a227", "#9aa4b1", "#b8574a"];
+  const CARS = [0, 1, 2, 3, 4].map((k) => ({ x: R11(), dir: k % 2 ? -1 : 1, v: 70 + R11() * 40, c: CAR_COL[k] }));
+  const PEOPLE = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ x: R11(), dir: k % 2 ? -1 : 1, v: 10 + R11() * 8, ph: R11() * 6, keep: k / 8 }));
+
+  function drawScene(p, T, cat, time) {
+    const cv = p.cv, W = Math.max(200, cv.clientWidth || 400), H = W < 420 ? 156 : 184, dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + "px"; }
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const t = Math.max(0, Math.min(1, (T - 26) / 16));
+    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, ramp(SKY_TOP, t)); sky.addColorStop(1, ramp(SKY_BOT, t));
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    // matahari (berdenyut saat heatwave)
+    const pulse = cat === 2 ? 1 + 0.06 * Math.sin(time * 5) : 1;
+    const sx = W - 54, sy = 40, r = (13 + 15 * t) * pulse;
+    const glow = g.createRadialGradient(sx, sy, r * 0.6, sx, sy, r * 3.2);
+    glow.addColorStop(0, "rgba(255,214,90," + (0.35 + 0.45 * t).toFixed(2) + ")"); glow.addColorStop(1, "rgba(255,214,90,0)");
+    g.fillStyle = glow; g.beginPath(); g.arc(sx, sy, r * 3.2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "rgb(255," + Math.round(226 - 90 * t) + "," + Math.round(122 - 70 * t) + ")"; g.beginPath(); g.arc(sx, sy, r, 0, Math.PI * 2); g.fill();
+    // awan: makin panas makin tipis
+    const ca = Math.max(0, 0.85 - t * 0.9);
+    if (ca > 0.02) {
+      g.fillStyle = "rgba(255,255,255," + ca.toFixed(2) + ")";
+      for (const c of CLOUDS) {
+        const x = (((c.x + c.v * time) % 1.3) - 0.15) * W, y = c.y * H, s = c.s * 14;
+        g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.arc(x + s * 1.1, y - s * 0.4, s * 1.2, 0, Math.PI * 2); g.arc(x + s * 2.3, y, s * 0.95, 0, Math.PI * 2); g.fill();
+      }
+    }
+    if (cat === 2) { g.fillStyle = "rgba(198,47,47,0.12)"; g.fillRect(0, 0, W, H); }
+    // gedung
+    const walk = H - 26, road = H - 19;
+    for (const b of BUILD) {
+      const bx = b.x * W, bw = b.w * W, bh = b.h * H, by = walk - bh;
+      const sh = Math.round(40 + b.shade * 14);
+      g.fillStyle = "rgb(" + sh + "," + (sh + 8) + "," + (sh + 22) + ")"; g.fillRect(bx, by, bw, bh);
+      if (b.win && bw > 14) {
+        g.fillStyle = "rgba(246,210,122,0.55)";
+        for (let wy = by + 6; wy < walk - 8; wy += 9) for (let wx = bx + 4; wx < bx + bw - 6; wx += 8) g.fillRect(wx, wy, 3, 4);
+      }
+    }
+    // udara bergetar saat panas
+    if (cat >= 1) {
+      const n = cat === 2 ? 5 : 3, ex = Math.min(1, Math.max(0, (T - S.t95) / 3));
+      g.lineWidth = 1.5;
+      for (let k = 0; k < n; k++) {
+        const y0 = walk - H * 0.45 - k * 9;
+        g.strokeStyle = "rgba(255,255,255," + (0.25 + 0.3 * ex).toFixed(2) + ")";
+        g.beginPath();
+        for (let x = 40; x <= W; x += 6) { const y = y0 + Math.sin(x / 14 + time * 4 + k) * (2 + 2 * ex); if (x === 40) g.moveTo(x, y); else g.lineTo(x, y); }
+        g.stroke();
+      }
+    }
+    // trotoar & jalan
+    g.fillStyle = "#8a93a0"; g.fillRect(0, walk, W, road - walk);
+    g.fillStyle = "#3b4656"; g.fillRect(0, road, W, H - road);
+    g.fillStyle = "rgba(255,255,255,0.55)";
+    for (let x = ((-time * 30) % 24); x < W; x += 24) g.fillRect(x, road + 9, 12, 1.5);
+    // mobil
+    for (const c of CARS) {
+      const span = W + 60, x = c.dir > 0 ? ((c.x * span + c.v * time) % span) - 30 : span - ((c.x * span + c.v * time) % span) - 30;
+      const y = c.dir > 0 ? road + 2 : road + 11;
+      g.fillStyle = c.c; g.beginPath();
+      if (g.roundRect) g.roundRect(x, y, 20, 6, 2); else g.rect(x, y, 20, 6); g.fill();
+      g.fillStyle = "rgba(20,24,32,0.9)"; g.fillRect(x + (c.dir > 0 ? 12 : 3), y + 1, 5, 2.5);
+    }
+    // pejalan kaki: makin panas makin sedikit, payung saat sangat panas
+    const visible = cat === 2 ? 0.25 : cat === 1 ? 0.6 : 1;
+    for (const pp of PEOPLE) {
+      if (pp.keep >= visible) continue;
+      const span = W + 20, x = pp.dir > 0 ? ((pp.x * span + pp.v * time) % span) - 10 : span - ((pp.x * span + pp.v * time) % span) - 10;
+      const fy = walk + 6, sw = Math.sin(time * 8 + pp.ph) * 2;
+      g.strokeStyle = "#1e2430"; g.fillStyle = "#1e2430"; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(x, fy - 7); g.lineTo(x, fy - 2); g.moveTo(x, fy - 2); g.lineTo(x + sw, fy + 2); g.moveTo(x, fy - 2); g.lineTo(x - sw, fy + 2); g.stroke();
+      g.beginPath(); g.arc(x, fy - 9, 2, 0, Math.PI * 2); g.fill();
+      if (cat >= 1) {
+        g.fillStyle = cat === 2 ? "#c62f2f" : "#e58a2b";
+        g.beginPath(); g.arc(x, fy - 12, 6, Math.PI, 0); g.fill();
+        g.strokeStyle = "#1e2430"; g.beginPath(); g.moveTo(x, fy - 12); g.lineTo(x, fy - 7); g.stroke();
+      }
+    }
+    // termometer
+    const tx = 20, top = 14, bot = H - 40, lo = 24, hi = 44;
+    const ty = (v) => bot - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (bot - top);
+    g.fillStyle = "rgba(255,255,255,0.9)"; g.beginPath(); if (g.roundRect) g.roundRect(tx - 6, top - 4, 12, bot - top + 10, 6); else g.rect(tx - 6, top - 4, 12, bot - top + 10); g.fill();
+    g.beginPath(); g.arc(tx, bot + 10, 10, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#d9473a"; g.fillRect(tx - 3, ty(T), 6, bot - ty(T) + 6);
+    g.beginPath(); g.arc(tx, bot + 10, 7 * pulse, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "#12161c"; g.lineWidth = 2; g.beginPath(); g.moveTo(tx - 9, ty(S.t95)); g.lineTo(tx + 9, ty(S.t95)); g.stroke();
+  }
+
+  // ---------- monitor suhu ----------
+  let monHover = null;
+  function drawMonitor() {
+    const cv = $("mon-cv"), W = Math.max(240, cv.clientWidth || 500), H = W < 480 ? 180 : 210, dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + "px"; }
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const m = { l: 34, r: 46, t: 10, b: 22 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const i = P.day - 1, A = S.T.now, B = S.T[state.scen], thr = S.t95;
+    const col = { now: cssVar("--now"), fut: colorOf(state.scen), ink2: cssVar("--ink-2"), line: cssVar("--line"), muted: cssVar("--muted"), surf: cssVar("--surface"), hw: cssVar("--c-hw") };
+    let lo = thr - 4, hi = thr + 2;
+    const a0 = Math.max(0, i - MON_DAYS + 1);
+    for (let j = a0; j <= i; j++) { lo = Math.min(lo, A[j], B[j]); hi = Math.max(hi, A[j], B[j]); }
+    lo = Math.floor(lo - 0.5); hi = Math.ceil(hi + 0.5);
+    const step = hi - lo > 10 ? 4 : 2;
+    lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+    const sy = (v) => m.t + ih - (v - lo) / (hi - lo) * ih;
+    const sx = (j) => m.l + (MON_DAYS - 1 - (i - j)) / (MON_DAYS - 1) * iw;
+    g.font = "11px " + getComputedStyle(document.body).fontFamily; g.textBaseline = "middle";
+    for (let v = lo; v <= hi + 1e-9; v += step) {
+      g.strokeStyle = col.line; g.lineWidth = 1; g.beginPath(); g.moveTo(m.l, sy(v)); g.lineTo(m.l + iw, sy(v)); g.stroke();
+      g.fillStyle = col.muted; g.textAlign = "right"; g.fillText(fmt(v, 0) + "°", m.l - 6, sy(v));
+    }
+    g.textAlign = "left"; g.fillStyle = col.muted; g.textBaseline = "alphabetic";
+    g.fillText(MON_DAYS + " hari lalu", m.l, H - 4); g.textAlign = "right"; g.fillText("hari ini", m.l + iw, H - 4);
+    if (i < 0) { g.textAlign = "center"; g.fillText("Tekan Mulai untuk melihat suhu harian", m.l + iw / 2, m.t + ih / 2); return; }
+    // area di atas batas (masa depan)
+    g.save(); g.beginPath(); g.rect(m.l, m.t, iw, sy(thr) - m.t); g.clip();
+    g.fillStyle = col.hw; g.globalAlpha = 0.16; g.beginPath(); g.moveTo(sx(a0), sy(thr));
+    for (let j = a0; j <= i; j++) g.lineTo(sx(j), sy(B[j]));
+    g.lineTo(sx(i), sy(thr)); g.closePath(); g.fill(); g.restore();
+    // garis batas
+    g.strokeStyle = col.ink2; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(m.l, sy(thr)); g.lineTo(m.l + iw, sy(thr)); g.stroke(); g.setLineDash([]);
+    // garis suhu
+    const line = (arr, c, w) => { g.strokeStyle = c; g.lineWidth = w; g.lineJoin = "round"; g.beginPath(); for (let j = a0; j <= i; j++) { if (j === a0) g.moveTo(sx(j), sy(arr[j])); else g.lineTo(sx(j), sy(arr[j])); } g.stroke(); };
+    line(A, col.now, 1.5); line(B, col.fut, 2);
+    // titik ujung + label nilai
+    const ends = [[A[i], col.now], [B[i], col.fut]].map(([v, c]) => ({ v: v, c: c, y: sy(v) }));
+    for (const e of ends) { g.fillStyle = e.c; g.strokeStyle = col.surf; g.lineWidth = 2; g.beginPath(); g.arc(sx(i), e.y, 4, 0, Math.PI * 2); g.fill(); g.stroke(); }
+    ends.sort((p, q) => p.y - q.y); if (ends[1].y - ends[0].y < 13) ends[1].y = ends[0].y + 13;
+    g.textBaseline = "middle"; g.textAlign = "left"; g.font = "600 11px " + getComputedStyle(document.body).fontFamily;
+    for (const e of ends) { g.fillStyle = col.ink2; g.fillText(fmt(e.v, 1), m.l + iw + 8, e.y); }
+    // crosshair saat diarahkan
+    const tt = $("mon-tt");
+    if (monHover !== null) {
+      const j = i - (MON_DAYS - 1 - monHover);
+      if (j >= a0 && j <= i) {
+        const x = sx(j);
+        g.strokeStyle = col.ink2; g.globalAlpha = 0.5; g.lineWidth = 1; g.beginPath(); g.moveTo(x, m.t); g.lineTo(x, m.t + ih); g.stroke(); g.globalAlpha = 1;
+        tt.textContent = ""; h("div", "tt-title", tt, dayLabel((j % 365) + 1) + ", tahun ke-" + (Math.floor(j / 365) + 1));
+        [[B[j], colorOf(state.scen), "masa depan"], [A[j], col.now, "masa kini"]].forEach(([v, c, l]) => {
+          const row = h("div", "row", tt); const lk = h("span", "lk", row); lk.style.background = c; lk.style.height = "2px";
+          h("span", "v", row, fmt(v, 1) + " °C"); h("span", "l", row, l + (v > thr ? " · di atas batas" : ""));
+        });
+        tt.style.display = "block"; tt.style.top = "4px";
+        tt.style.left = Math.max(0, Math.min(x + 12, W - tt.offsetWidth)) + "px";
+      } else tt.style.display = "none";
+    } else tt.style.display = "none";
+  }
+  function initMonitor() {
+    const cv = $("mon-cv");
+    cv.addEventListener("pointermove", (ev) => {
+      const r = cv.getBoundingClientRect(), W = r.width, m = { l: 34, r: 46 }, iw = W - m.l - m.r;
+      const slot = Math.round((ev.clientX - r.left - m.l) / iw * (MON_DAYS - 1));
+      monHover = slot >= 0 && slot < MON_DAYS ? slot : null; drawMonitor();
+    });
+    cv.addEventListener("pointerleave", () => { monHover = null; drawMonitor(); });
+  }
+  function monLegend() {
+    const lg = $("mon-legend"); lg.textContent = "";
+    [["ln", "var(--now)", "Masa kini"], ["ln", scenVar(state.scen), "Masa depan, " + SL[state.scen]], ["dash", null, "Batas sangat panas " + fmt(S.t95, 1) + " °C"], [null, "var(--c-hw)", "Bagian di atas batas"]].forEach(([cls, c, t]) => {
+      const s = h("span", null, lg); const i = h("i", cls, s); if (c) i.style.background = c; if (!cls) i.style.opacity = 0.35; h("span", null, s, t);
+    });
+  }
+
+  // ---------- balapan skenario ----------
+  const lanes = {};
+  function buildRace() {
+    const host = $("race"); host.textContent = "";
+    for (const k of ["now"].concat(SCEN)) {
+      const row = h("div", "lane", host);
+      h("span", "nm", row, k === "now" ? "Masa kini" : SL[k]);
+      row.style.setProperty("--lc", k === "now" ? "#8b93a1" : scenVar(k));
+      const trk = h("div", "trk", row); const fill = h("div", "fill", trk);
+      const vv = h("span", "vv", row, "0");
+      lanes[k] = { row, fill, vv };
+    }
+  }
+  function renderRace() {
+    for (const k in lanes) {
+      const L = lanes[k], v = P.tr[k].total;
+      L.fill.style.width = (S.raceMax > 0 ? v / S.raceMax * 100 : 0).toFixed(2) + "%";
+      L.vv.textContent = fmt(v, 0) + " hari";
+      L.row.classList.toggle("sel", k === state.scen);
+    }
+  }
+
+  // ---------- render teks & grafik ----------
+  const STATUS = [["Normal", ""], ["Sangat panas", "hot"], ["HEATWAVE", "hw"]];
+  function renderScenes(time) {
+    const i = P.day - 1;
+    for (const k of ["now", "fut"]) {
+      const p = panels[k], tr = k === "now" ? P.tr.now : fut(), T = k === "now" ? S.T.now : S.T[state.scen];
+      if (i < 0) drawScene(p, S.c.mu + (k === "fut" ? S.dT[state.scen] : 0), 0, time);
+      else drawScene(p, T[i], tr.cells[i % 365], time);
+    }
+  }
+  function renderPanelText() {
+    const i = P.day - 1;
+    for (const k of ["now", "fut"]) {
+      const p = panels[k], tr = k === "now" ? P.tr.now : fut(), T = k === "now" ? S.T.now : S.T[state.scen];
+      if (i < 0) { p.temp.textContent = "–"; p.date.textContent = "Tekan Mulai"; p.st.textContent = "Siap"; p.st.className = "status"; }
+      else {
+        const cat = tr.cells[i % 365];
+        p.temp.textContent = fmt(T[i], 1) + " °C";
+        p.date.textContent = dayLabel((i % 365) + 1) + " · tahun ke-" + (Math.floor(i / 365) + 1);
+        p.st.textContent = STATUS[cat][0] + (cat >= 1 && tr.run >= 1 ? " · " + tr.run + " hari" : ""); p.st.className = "status " + STATUS[cat][1];
+      }
+      for (let d = 0; d < 365; d++) { const c = tr.cells[d]; if (p.shown[d] !== c) { p.shown[d] = c; if (c < 0) p.cells[d].removeAttribute("data-c"); else p.cells[d].setAttribute("data-c", c); } }
+      const fullYear = P.day > 0 && P.day % 365 === 0, ly = tr.years[tr.years.length - 1];
+      const yr = fullYear ? ly : { hot: tr.yHot, hw: tr.yHw, chi: tr.yChi };
+      p.calHead.textContent = "Kalender tahun ke-" + Math.max(1, Math.ceil(P.day / 365)) + " (1 kotak = 1 hari, 1 kolom = 1 minggu)" + (fullYear ? " · selesai" : "");
+      p.cHot.textContent = fmt(yr.hot, 0); p.cHw.textContent = fmt(yr.hw, 0); p.cChi.textContent = fmt(yr.chi, 0);
+    }
+  }
+  function renderCalc() {
+    const box = $("calc"); box.textContent = "";
+    const i = P.day - 1, c = S.c, thr = S.t95;
+    if (i < 0) { h("div", "ttl", box, "Hitungan hari ini muncul di sini setelah simulasi berjalan."); return; }
+    h("div", "ttl", box, "Formula yang sedang dihitung · hari ke-" + fmt(i + 1, 0) + " dari " + fmt(N, 0) + " (" + dayLabel((i % 365) + 1) + ", tahun ke-" + (Math.floor(i / 365) + 1) + ")");
+    const line = (who, eq, res, cls) => { const l = h("div", "ln", box); h("span", "who", l, who); h("span", "eq", l, eq); if (res) h("span", "res" + (cls ? " " + cls : ""), l, res); };
+    line("Cuaca acak", i === 0 ? "e = angka acak = " + par(S.e[i], 2) : "e = 0,7 × " + par(S.e[i - 1], 2) + " + " + par(S.z[i], 2) + " = " + par(S.e[i], 2), "Formula 2");
+    for (const k of ["now", "fut"]) {
+      const T = k === "now" ? S.T.now[i] : S.T[state.scen][i], d = k === "now" ? 0 : S.dT[state.scen], tr = k === "now" ? P.tr.now : fut();
+      let res;
+      if (T > thr) res = "Di atas batas " + fmt(thr, 1) + " °C → sangat panas, " + tr.run + " hari berturut-turut" + (tr.run >= MINRUN ? " → HEATWAVE" : "") + " · CHI bertambah " + fmt(T - thr, 2);
+      else res = "Tidak melewati batas " + fmt(thr, 1) + " °C → hari normal";
+      line(k === "now" ? "Masa kini" : "Masa depan", "T = " + fmt(c.mu, 1) + " + " + fmt(d, 1) + " + " + par(S.e[i], 2) + " = " + fmt(T, 1) + " °C", res,
+        T > thr ? (tr.run >= MINRUN ? "hw" : "hot") : "");
+    }
+  }
+  function renderProgress() {
+    $("prog").style.width = (P.day / N * 100).toFixed(2) + "%";
+    const y = Math.min(YEARS, Math.floor(Math.max(0, P.day - 1) / 365) + 1);
+    $("prog-txt").textContent = P.day >= N ? "Selesai: 20 tahun × 365 hari = " + fmt(N, 0) + " hari disimulasikan untuk tiap jalur"
+      : "Tahun ke-" + y + " dari 20 · " + fmt(P.day, 0) + " dari " + fmt(N, 0) + " hari";
+    const bp = $("btn-play"); bp.textContent = "";
+    const ic = mk("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }, bp);
+    if (state.playing) { mk("rect", { x: 3, y: 2, width: 3.5, height: 12, rx: 1 }, ic); mk("rect", { x: 9.5, y: 2, width: 3.5, height: 12, rx: 1 }, ic); h("span", null, bp, "Jeda"); }
+    else if (P.day >= N) { mk("path", { d: "M8 2a6 6 0 1 0 6 6h-2a4 4 0 1 1-4-4v2.5L11.5 3 8 0z" }, ic); h("span", null, bp, "Putar ulang"); }
+    else { mk("path", { d: "M4 2l10 6-10 6z" }, ic); h("span", null, bp, P.day === 0 ? "Mulai" : "Lanjut"); }
+    $("btn-step").disabled = state.playing || P.day >= N;
+    $("btn-skip").disabled = P.day >= N;
+  }
+  function avg(list, key) { return list.length ? list.reduce((a, b) => a + b[key], 0) / list.length : NaN; }
+  function renderResults() {
+    const n = P.tr.now.years, f = fut().years, ny = n.length;
+    $("res-say").textContent = ny === 0 ? "Hasil muncul setelah tahun pertama selesai disimulasikan."
+      : (ny < YEARS ? "Sementara: rata-rata dari " + ny + " tahun yang sudah selesai. Angka akan stabil setelah 20 tahun."
+        : "Final: rata-rata 20 tahun simulasi.") + " " + S.c.name + ", " + SL[state.scen] + ", " + PER[state.per] + ".";
+    const t = $("res-table"); t.textContent = "";
+    const hr = h("tr", null, h("thead", null, t));
+    ["Per tahun", "Masa kini", "Masa depan", "Naik"].forEach((x, i) => { const th = h("th", i ? "n" : null, hr, x); th.scope = "col"; });
+    const tb = h("tbody", null, t);
+    [["Hari sangat panas", "hot", "hari"], ["Hari heatwave", "hw", "hari"], ["CHI (kelebihan panas)", "chi", "°C"]].forEach(([lab, k, u]) => {
+      const tr = h("tr", null, tb), a = avg(n, k), b = avg(f, k);
+      h("td", null, tr, lab);
+      h("td", "n", tr, ny ? fmt(a, 0) + " " + u : "–");
+      h("td", "n big", tr, ny ? fmt(b, 0) + " " + u : "–");
+      const r = b / a;
+      const tdUp = h("td", "n", tr);
+      if (ny && Number.isFinite(r)) h("span", "up", tdUp, fmt(r, r < 10 ? 1 : 0) + "×"); else tdUp.textContent = "–";
+    });
+    const ck = $("check"); ck.textContent = ""; ck.className = "check";
+    h("strong", null, ck, "Cek dengan paper");
+    if (!ny) { h("span", null, ck, "Menunggu tahun pertama selesai."); return; }
+    const pct = avg(f, "hot") / 365 * 100, rg = paperRange(state.scen, state.per);
+    const ln = h("span", null, ck);
+    ln.append("Persentase hari sangat panas di masa depan: model "); h("b", null, ln, fmt(pct, 0) + " %");
+    if (rg) {
+      ln.append(", paper untuk negara Benua Maritim "); h("b", null, ln, fmt(rg[0], 0) + "–" + fmt(rg[1], 0) + " %"); ln.append(" (Bagian 3.2).");
+      const ok = pct >= rg[0] && pct <= rg[1];
+      if (ok) ck.classList.add("ok");
+      h("span", "badge " + (ok ? "ok" : "mid"), ck, ok ? "Masuk rentang paper" : "Di luar rentang paper");
+    } else { ln.append(". Paper tidak memberi angka untuk skenario dan periode ini."); h("span", "badge na", ck, "Tidak bisa dibandingkan"); }
+  }
+  function renderYearChart() {
+    const host = $("yr-chart"); host.textContent = "";
+    const legend = $("yr-legend"); legend.textContent = "";
+    [["var(--now)", "Masa kini"], [scenVar(state.scen), "Masa depan, " + SL[state.scen]]].forEach(([c, t]) => {
+      const s = h("span", null, legend); const i = h("i", null, s); i.style.background = c; h("span", null, s, t);
+    });
+    const W = Math.max(260, host.clientWidth || 500), H = 230, m = { l: 38, r: 8, t: 10, b: 30 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const top = Math.max(5, S.yearMax), step = niceStep(top, 4), ymax = Math.ceil(top / step) * step;
+    const sy = (v) => m.t + ih - v / ymax * ih;
+    const svg = mk("svg", { viewBox: "0 0 " + W + " " + H, height: H, role: "img", "aria-label": "Jumlah hari heatwave tiap tahun simulasi, masa kini dan masa depan" }, host);
+    for (let v = 0; v <= ymax + 1e-9; v += step) {
+      mk("line", { x1: m.l, x2: m.l + iw, y1: sy(v), y2: sy(v), style: "stroke: var(--line); stroke-width: 1" }, svg);
+      mk("text", { x: m.l - 7, y: sy(v) + 4, "text-anchor": "end", style: "fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums" }, svg, fmt(v, 0));
+    }
+    mk("line", { x1: m.l, x2: m.l + iw, y1: m.t + ih, y2: m.t + ih, style: "stroke: var(--axis); stroke-width: 1" }, svg);
+    const gw = iw / YEARS, bw = Math.max(2, Math.min(12, (gw - 6) / 2));
+    for (const yv of [1, 5, 10, 15, 20]) mk("text", { x: m.l + (yv - 0.5) * gw, y: m.t + ih + 17, "text-anchor": "middle", style: "fill: var(--muted); font-size: 11px" }, svg, String(yv));
+    mk("text", { x: m.l + iw, y: m.t + ih + 29, "text-anchor": "end", style: "fill: var(--muted); font-size: 10.5px" }, svg, "tahun simulasi ke-");
+    const bar = (x, v, col) => {
+      const y = sy(v), hgt = m.t + ih - y; if (hgt <= 0.5) return;
+      const rr = Math.min(3, hgt, bw / 2);
+      mk("path", { d: "M" + x + "," + (m.t + ih) + "V" + (y + rr) + "q0," + (-rr) + " " + rr + "," + (-rr) + "h" + (bw - 2 * rr) + "q" + rr + ",0 " + rr + "," + rr + "V" + (m.t + ih) + "Z", style: "fill: " + col }, svg);
+    };
+    const tt = h("div", "tt", host);
+    const n = P.tr.now.years, f = fut().years;
+    for (let k = 0; k < YEARS; k++) {
+      const cx = m.l + (k + 0.5) * gw;
+      if (k < n.length) { bar(cx - bw - 1, n[k].hw, "var(--now)"); bar(cx + 1, f[k].hw, scenVar(state.scen)); }
+      const hit = mk("rect", { x: cx - gw / 2, y: m.t, width: gw, height: ih, style: "fill: transparent" }, svg);
+      hit.addEventListener("pointerenter", () => {
+        tt.textContent = ""; h("div", "tt-title", tt, "Tahun simulasi ke-" + (k + 1));
+        if (k >= n.length) h("div", null, tt, "Belum disimulasikan");
+        else [[f[k].hw, scenVar(state.scen), "masa depan"], [n[k].hw, "var(--now)", "masa kini"]].forEach(([v, c, l]) => {
+          const row = h("div", "row", tt); const lk = h("span", "lk", row); lk.style.background = c; h("span", "v", row, fmt(v, 0) + " hari"); h("span", "l", row, l);
+        });
+        tt.style.display = "block"; tt.style.top = m.t + "px";
+        tt.style.left = Math.max(0, Math.min(cx + 10, W - tt.offsetWidth)) + "px";
+      });
+      hit.addEventListener("pointerleave", () => { tt.style.display = "none"; });
+    }
+  }
+  function renderParams() {
+    const tb = $("ptable"); tb.textContent = "";
+    const rows = [
+      ["Δ<i>T</i>", "Kenaikan suhu rata-rata", "+" + fmt(S.dT[state.scen], 1) + " °C", "Tabel 2 paper: " + S.c.country + ", " + SL[state.scen] + ", " + PER[state.per]],
+      ["<i>μ</i>", "Suhu maksimum rata-rata kota saat ini", fmt(S.c.mu, 1) + " °C", "Perkiraan iklim kota"],
+      ["<i>σ</i>", "Besar variasi cuaca harian", fmt(S.c.sig, 1) + " °C", "Diatur supaya hasil mendekati paper"],
+      ["0,7", "Seberapa kuat cuaca kemarin terbawa ke hari ini", "0,7", "Asumsi"],
+      ["<i>T</i><sub>95</sub>", "Batas hari sangat panas (persentil ke-95 masa kini)", fmt(S.t95, 1) + " °C", "Dihitung dari 20 tahun simulasi masa kini; persentil 95 dari paper"],
+      ["3", "Minimal lama heatwave", "3 hari", "Paper, Bagian 2.2.2"],
+      ["", "Lama simulasi", "20 tahun", "Sama dengan panjang periode di paper"]
+    ];
+    for (const [sym, name, val, from] of rows) {
+      const tr = h("tr", null, tb);
+      const a = h("td", "sym", tr); a.innerHTML = sym; // teks tetap milik halaman ini
+      const b = h("td", null, tr); h("span", null, b, name); h("span", "from", b, from);
+      const vc = h("td", "val", tr); h("span", null, vc, val);
+    }
+  }
+  const STRIPE = [[0, [33, 102, 172]], [0.25, [103, 169, 207]], [0.45, [209, 229, 240]], [0.5, [247, 247, 247]], [0.6, [253, 219, 199]], [0.78, [239, 138, 98]], [1, [178, 24, 43]]];
+  let stripeEls = null;
+  function renderStripes() {
+    const host = $("stripes");
+    if (!stripeEls) { stripeEls = []; for (let k = 0; k < 2 * YEARS; k++) { const i = h("i", k === YEARS ? "mid" : null, host); stripeEls.push(i); } }
+    const done = P.tr.now.years.length;
+    for (let k = 0; k < 2 * YEARS; k++) {
+      const isFut = k >= YEARS, y = k % YEARS, v = S.ann[isFut ? state.scen : "now"][y], a = v - S.annBase;
+      const t = a < 0 ? 0.5 - 0.5 * Math.min(1, a / S.annLo) : 0.5 + 0.5 * Math.min(1, a / S.annHi);
+      const el = stripeEls[k];
+      el.style.background = ramp(STRIPE, t);
+      el.style.opacity = y < done ? 1 : 0.12;
+      el.title = (isFut ? "Masa depan" : "Masa kini") + ", tahun ke-" + (y + 1) + (y < done ? ": rata-rata " + fmt(v, 1) + " °C" : ": belum disimulasikan");
+    }
+  }
+  function renderDay() {
+    renderPanelText(); renderCalc(); renderProgress(); renderRace(); drawMonitor();
+    if (P.yearDone) { P.yearDone = false; renderResults(); renderYearChart(); renderStripes(); }
+    P.dayChanged = false;
+  }
+  function renderAll() { updateHeads(); monLegend(); renderParams(); P.yearDone = true; renderDay(); renderScenes(clock()); }
+  function showToasts() {
+    if (state.speed > 12) return;
+    for (const [k, tr] of [["now", P.tr.now], ["fut", fut()]]) if (tr.hwEvent) {
+      const p = panels[k]; p.toast.classList.add("show"); clearTimeout(p.toastT);
+      p.toastT = setTimeout(() => p.toast.classList.remove("show"), 1300);
+    }
+  }
+
+  // ---------- loop animasi (kota tetap hidup walau dijeda) ----------
+  const t0 = performance.now();
+  const clock = () => REDUCE ? 0 : (performance.now() - t0) / 1000;
+  let lastTs = null, acc = 0, looping = false;
+  function frame(ts) {
+    if (document.hidden) { looping = false; lastTs = null; return; }
+    if (lastTs === null) lastTs = ts;
+    const dt = Math.min(0.25, (ts - lastTs) / 1000); lastTs = ts;
+    if (state.playing) {
+      acc += dt * state.speed;
+      let steps = Math.floor(acc); acc -= steps;
+      while (steps-- > 0) { if (!stepDay()) break; showToasts(); }
+      if (P.day >= N) { state.playing = false; P.dayChanged = true; }
+    }
+    if (P.dayChanged) renderDay();
+    renderScenes(clock());
+    if (REDUCE && !state.playing) { looping = false; lastTs = null; return; }
+    requestAnimationFrame(frame);
+  }
+  function startLoop() { if (!looping) { looping = true; lastTs = null; requestAnimationFrame(frame); } }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) startLoop(); });
+  function play() {
+    if (P.day >= N) { replayTo(0); renderAll(); }
+    state.playing = true; acc = 0.99; renderProgress(); startLoop();
+  }
+  function pause() { state.playing = false; renderProgress(); }
+
+  // ---------- input (bisa diganti kapan saja tanpa mengulang) ----------
+  function seg(host, items, isOn, onPick) {
+    host.textContent = "";
+    for (const it of items) {
+      const b = h("button", null, host); b.type = "button";
+      if (it.color) { const k = h("span", "key", b); k.style.background = it.color; b.style.setProperty("--sel", it.color); }
+      if (it.ink) b.style.setProperty("--sel-ink", it.ink);
+      h("span", null, b, it.label);
+      b.setAttribute("aria-pressed", isOn(it.value) ? "true" : "false");
+      b.addEventListener("click", () => onPick(it.value));
+    }
+  }
+  function renderSegs() {
+    seg($("in-scen"), SCEN.map((s) => ({ value: s, label: SL[s], color: scenVar(s), ink: s === "ssp245" ? "#2b1d00" : "#fff" })), (v) => v === state.scen, (v) => { state.scen = v; renderSegs(); renderAll(); });
+    seg($("in-per"), [0, 1].map((i) => ({ value: i, label: PER[i] })), (v) => v === state.per, (v) => { state.per = v; renderSegs(); rebuildKeepDay(); });
+    seg($("in-speed"), SPEEDS.map((s) => ({ value: s.v, label: s.label })), (v) => v === state.speed, (v) => { state.speed = v; renderSegs(); });
+  }
+  function rebuildKeepDay() { const d = P ? P.day : 0; build(); replayTo(d); renderAll(); startLoop(); }
+  function buildInputs() {
+    const sel = $("in-city");
+    for (const c of CITIES) { const o = h("option", null, sel, c.name + " (" + c.country + ")"); o.value = c.id; }
+    sel.value = state.city;
+    sel.addEventListener("change", () => { state.city = sel.value; rebuildKeepDay(); });
+    $("btn-play").addEventListener("click", () => { if (state.playing) pause(); else play(); });
+    $("btn-step").addEventListener("click", () => { if (!state.playing && stepDay()) { showToasts(); renderDay(); renderScenes(clock()); } });
+    $("btn-skip").addEventListener("click", () => { state.playing = false; while (stepDay()) { /* sisa hari */ } P.yearDone = true; renderDay(); renderScenes(clock()); });
+    $("btn-reset").addEventListener("click", () => {
+      state.seed = 1 + Math.floor(Math.random() * 999998); makeZ(); build(); replayTo(0); renderAll(); play();
+    });
+    renderSegs();
+  }
+
+  // ---------- mulai ----------
+  buildPanel("now"); buildPanel("fut"); buildRace(); initMonitor(); buildInputs();
+  makeZ(); build(); replayTo(40);   // isi beberapa hari dulu supaya layar tidak kosong
+  sizeCal(); renderAll();
+  if (!REDUCE) play(); else startLoop();
+  let lastW = 0, rt = null;
+  new ResizeObserver(() => {
+    const w = document.body.clientWidth; if (w === lastW) return; lastW = w;
+    clearTimeout(rt); rt = setTimeout(() => { sizeCal(); renderYearChart(); drawMonitor(); renderScenes(clock()); }, 120);
+  }).observe(document.body);
+})();
+
+</script>
+</body>
+</html>
